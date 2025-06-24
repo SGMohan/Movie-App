@@ -1,9 +1,9 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { FaMoon, FaSun, FaBars, FaTimes, FaFilter } from "react-icons/fa";
 import { BiSearch } from "react-icons/bi";
 import { useTheme } from "../../Context/ThemeContext";
 import { useMovie } from "../../Context/MovieContext";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 
 const AppHeader = () => {
   const { isDarkMode, toggleTheme } = useTheme();
@@ -14,11 +14,13 @@ const AppHeader = () => {
   const { setSearchTerm, filterByGenre, selectedGenre, getAvailableGenres } =
     useMovie();
 
+  const navigate = useNavigate();
   const handleSearch = () => {
     if (input.trim() !== "") {
       setSearchTerm(input.trim());
       setShowMobileSearch(false);
       setShowMobileMenu(false);
+      navigate("/movies");
     }
   };
 

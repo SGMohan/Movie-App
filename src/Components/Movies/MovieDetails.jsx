@@ -104,25 +104,6 @@ const MovieDetails = () => {
   return (
     <div className="min-h-screen bg-gray-100 dark:bg-gray-900 py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-6xl mx-auto">
-        {/* Action Buttons */}
-        <div className="flex justify-between mb-6">
-          <button
-            onClick={() => navigate("/movies")}
-            className="flex items-center px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors hover:cursor-pointer gap-2"
-          >
-            <BsArrowLeft />
-            Back to Movies
-          </button>
-
-          <button
-            onClick={handleIMDBClick}
-            className="flex items-center px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors hover:cursor-pointer gap-2"
-          >
-            View on IMDB
-            <BsArrowRightCircleFill />
-          </button>
-        </div>
-
         <div className="flex flex-col lg:flex-row gap-8">
           {/* Poster Column */}
           <div className="w-full lg:w-1/3 flex flex-col items-center">
@@ -279,6 +260,24 @@ const MovieDetails = () => {
               </div>
             </div>
           </div>
+        </div>
+        {/* Action Buttons */}
+        <div className="flex justify-center mt-8 space-x-4  mb-6">
+          <button
+            onClick={() => navigate("/movies")}
+            className="flex items-center px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors hover:cursor-pointer gap-2"
+          >
+            <BsArrowLeft />
+            Back to Movies
+          </button>
+
+          <button
+            onClick={handleIMDBClick}
+            className="flex items-center px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors hover:cursor-pointer gap-2"
+          >
+            View on IMDB
+            <BsArrowRightCircleFill />
+          </button>
         </div>
       </div>
     </div>
