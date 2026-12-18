@@ -28,8 +28,8 @@ A cinematic React + Tailwind CSS movie discovery web application powered by **Th
    ```
 2. Copy `.env.example` to `.env` and set your TMDB credentials:
    ```env
-   VITE_TMDB_BASE_URL=your_tmdb_base_url_here
-   VITE_TMDB_IMAGE_BASE_URL=your_tmdb_image_base_url_here
+   VITE_TMDB_BASE_URL=https://api.themoviedb.org/3
+   VITE_TMDB_IMAGE_BASE_URL=https://image.tmdb.org/t/p
    VITE_TMDB_API_KEY=your_tmdb_api_key_here
    VITE_TMDB_READ_ACCESS_TOKEN=your_tmdb_read_access_token_here
    ```
