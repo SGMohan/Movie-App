@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { memo, useRef } from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 import { FiChevronLeft, FiChevronRight } from "react-icons/fi";
@@ -6,7 +6,7 @@ import MovieCard from "./MovieCard";
 import LandscapeMovieCard from "./LandscapeMovieCard";
 import SkeletonLoader from "./SkeletonLoader";
 
-const MovieCarousel = ({
+const MovieCarousel = memo(({
   title,
   movies = [],
   loading = false,
@@ -117,7 +117,9 @@ const MovieCarousel = ({
       </div>
     </section>
   );
-};
+});
+
+MovieCarousel.displayName = "MovieCarousel";
 
 MovieCarousel.propTypes = {
   title: PropTypes.string.isRequired,

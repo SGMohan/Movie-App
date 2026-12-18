@@ -1,4 +1,4 @@
-import { tmdbClient } from "./tmdb";
+import { getMovieVideos, peekMovieVideos } from "./tmdb";
 
 const VIDEO_TYPE_PRIORITY = {
   Trailer: 1,
@@ -20,10 +20,7 @@ const PROVIDER_EMBED_BUILDERS = {
  */
 export const fetchMovieVideos = async (movieId, signal) => {
   if (!movieId) return [];
-  const { data } = await tmdbClient.get(`/movie/${movieId}/videos`, {
-    signal,
-  });
-  return Array.isArray(data?.results) ? data.results : [];
+  return getMovieVideos(movieId, signal);
 };
 
 /**
@@ -111,5 +108,22 @@ export const getMovieTrailer = async (movieId, signal) => {
     site: video?.site || null,
     key: video?.key || null,
     videos,
+  };
+};
+
+export const peekMovieTrailer = (movieId) => {
+  if (!movieId) return null;
+  const videos = peekMovieVideos(movieId);
+  if (!videos) return null;
+  const video = selectBestTrailer(videos);
+  const embedUrl = getTrailerUrl(video);
+
+  return {
+    video,
+    embedUrl,
+    site: video?.site || null,
+    key: video?.key || null,
+    videos,
+    failed: false,
   };
 };

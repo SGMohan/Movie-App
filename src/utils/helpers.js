@@ -94,6 +94,7 @@ export const normalizeMovie = (movie, genreMap = {}) => {
     overview: movie.overview || "",
     poster: getImageUrl(movie.poster_path, "w500"),
     backdrop: getImageUrl(movie.backdrop_path, "original"),
+    backdropHero: getImageUrl(movie.backdrop_path, "w1280"),
     backdropCard: getImageUrl(movie.backdrop_path, "w780"),
     rating:
       typeof movie.vote_average === "number" && movie.vote_average > 0

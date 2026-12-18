@@ -1,16 +1,27 @@
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import PropTypes from "prop-types";
 import { Link } from "react-router-dom";
 import { FiFilm, FiStar } from "react-icons/fi";
+import { prefetchMovieData } from "../services/tmdb";
 import { formatDate, formatRating } from "../utils/helpers";
+import { shouldAvoidPrefetch } from "../utils/network";
 
-const LandscapeMovieCard = ({ movie, showReleaseDate = false }) => {
+const LandscapeMovieCard = memo(({ movie, showReleaseDate = false }) => {
   const [imgError, setImgError] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
   const imageSrc = movie.backdropCard || movie.backdrop || movie.poster;
+
+  const handlePrefetch = useCallback(() => {
+    if (!shouldAvoidPrefetch()) {
+      prefetchMovieData(movie.id);
+    }
+  }, [movie.id]);
 
   return (
     <Link
       to={`/movie/${movie.id}`}
+      onMouseEnter={handlePrefetch}
+      onFocus={handlePrefetch}
       aria-label={`Open ${movie.title}`}
       className="group relative block aspect-video w-full overflow-hidden rounded-xl bg-[#DEDEDE] dark:bg-[#151515] border border-[#C5C5C5] dark:border-white/10 hover:border-[#D00000]/70 shadow-sm hover:shadow-xl dark:hover:shadow-[0_14px_34px_rgba(0,0,0,0.75)] transition-all duration-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D00000]"
     >
@@ -19,8 +30,12 @@ const LandscapeMovieCard = ({ movie, showReleaseDate = false }) => {
           src={imageSrc}
           alt={movie.title}
           loading="lazy"
+          decoding="async"
+          onLoad={() => setImgLoaded(true)}
           onError={() => setImgError(true)}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className={`h-full w-full object-cover transition-all duration-500 group-hover:scale-105 ${
+            imgLoaded ? "opacity-100" : "opacity-0"
+          }`}
         />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[#555555] dark:text-[#A0A0A0]">
@@ -49,7 +64,9 @@ const LandscapeMovieCard = ({ movie, showReleaseDate = false }) => {
       </div>
     </Link>
   );
-};
+});
+
+LandscapeMovieCard.displayName = "LandscapeMovieCard";
 
 LandscapeMovieCard.propTypes = {
   movie: PropTypes.shape({
@@ -59,6 +76,7 @@ LandscapeMovieCard.propTypes = {
     releaseDate: PropTypes.string,
     poster: PropTypes.string,
     backdrop: PropTypes.string,
+    backdropHero: PropTypes.string,
     backdropCard: PropTypes.string,
     rating: PropTypes.number,
   }).isRequired,

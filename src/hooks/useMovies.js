@@ -4,9 +4,31 @@ import {
   getGenres,
   getPopularMovies,
   getUpcomingMovies,
+  peekCachedValue,
   searchMovies,
 } from "../services/tmdb";
 import { MOVIE_GENRES, normalizeMovie } from "../utils/helpers";
+import { getFriendlyNetworkError, isCancelError } from "../utils/network";
+
+const peekMoviesCache = ({ mode, searchQuery, genreId, sortBy, page }) => {
+  const trimmed = searchQuery.trim();
+  if (mode === "search") {
+    return trimmed
+      ? peekCachedValue("/search/movie", {
+          query: trimmed,
+          include_adult: false,
+          page,
+        })
+      : { results: [], total_pages: 1, total_results: 0 };
+  }
+  if (mode === "upcoming" && !trimmed && !genreId && sortBy === "primary_release_date.asc") {
+    return peekCachedValue("/movie/upcoming", { page });
+  }
+  if (mode !== "upcoming" && !trimmed && !genreId && sortBy === "popularity.desc") {
+    return peekCachedValue("/movie/popular", { page });
+  }
+  return null;
+};
 
 const useMovies = ({
   mode = "discover",
@@ -15,15 +37,36 @@ const useMovies = ({
   sortBy = "popularity.desc",
   page = 1,
 } = {}) => {
-  const [rawMovies, setRawMovies] = useState([]);
-  const [genres, setGenres] = useState(MOVIE_GENRES);
-  const [loading, setLoading] = useState(true);
+  const initialCached = peekMoviesCache({
+    mode,
+    searchQuery,
+    genreId,
+    sortBy,
+    page,
+  });
+
+  const [rawMovies, setRawMovies] = useState(
+    () => initialCached?.results || []
+  );
+  const [genres, setGenres] = useState(
+    () => peekCachedValue("/genre/movie/list", { language: "en-US" }) || MOVIE_GENRES
+  );
+  const [loading, setLoading] = useState(() => !initialCached);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalResults, setTotalResults] = useState(0);
+  const [totalPages, setTotalPages] = useState(() =>
+    Math.min(initialCached?.total_pages || 1, 500)
+  );
+  const [totalResults, setTotalResults] = useState(
+    () => initialCached?.total_results || initialCached?.results?.length || 0
+  );
   const [refreshTick, setRefreshTick] = useState(0);
 
   const lastRequestKeyRef = useRef("");
+  const errorRef = useRef(error);
+  const rawMoviesCountRef = useRef(rawMovies.length);
+  errorRef.current = error;
+  rawMoviesCountRef.current = rawMovies.length;
 
   const genreMap = useMemo(() => {
     const map = {};
@@ -52,6 +95,17 @@ const useMovies = ({
     setRefreshTick((prev) => prev + 1);
   }, []);
 
+  // Automatically recover when connectivity returns after an error
+  useEffect(() => {
+    const onOnline = () => {
+      if (errorRef.current) {
+        retry();
+      }
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [retry]);
+
   useEffect(() => {
     const requestKey = JSON.stringify({
       mode,
@@ -67,9 +121,33 @@ const useMovies = ({
 
     const controller = new AbortController();
 
+    const cachedSnapshot = peekMoviesCache({
+      mode,
+      searchQuery,
+      genreId,
+      sortBy,
+      page,
+    });
+    if (cachedSnapshot && refreshTick === 0) {
+      setRawMovies(cachedSnapshot.results || []);
+      setTotalPages(Math.min(cachedSnapshot.total_pages || 1, 500));
+      setTotalResults(
+        cachedSnapshot.total_results || cachedSnapshot.results?.length || 0
+      );
+      setError(null);
+      setLoading(false);
+      setIsRefreshing(false);
+      return () => controller.abort();
+    }
+
     const loadMovies = async () => {
       try {
-        setLoading(true);
+        const hasExistingItems = rawMoviesCountRef.current > 0;
+        if (hasExistingItems) {
+          setIsRefreshing(true);
+        } else {
+          setLoading(true);
+        }
         setError(null);
 
         const trimmed = searchQuery.trim();
@@ -81,6 +159,7 @@ const useMovies = ({
             setTotalPages(1);
             setTotalResults(0);
             setLoading(false);
+            setIsRefreshing(false);
             return;
           }
           data = await searchMovies(trimmed, page, controller.signal);
@@ -102,7 +181,6 @@ const useMovies = ({
         } else if (trimmed) {
           data = await searchMovies(trimmed, page, controller.signal);
         } else if (!genreId && sortBy === "popularity.desc") {
-          // Immediately load popular movies when entering /movies with default filters
           data = await getPopularMovies(page, controller.signal);
         } else {
           const params = {
@@ -125,7 +203,6 @@ const useMovies = ({
 
         let results = data?.results || [];
 
-        // Apply secondary filters client-side when TMDB /search/movie is active
         if (trimmed && mode !== "search") {
           if (genreId) {
             const numericGenre = Number(genreId);
@@ -162,15 +239,21 @@ const useMovies = ({
         setTotalPages(Math.min(data?.total_pages || 1, 500));
         setTotalResults(data?.total_results || results.length);
       } catch (err) {
-        if (err.name === "CanceledError" || err.code === "ERR_CANCELED") {
+        if (isCancelError(err)) {
           lastRequestKeyRef.current = "";
           return;
         }
         lastRequestKeyRef.current = "";
-        setError("Failed to fetch movies from TMDB. Please try again.");
+        setError(
+          getFriendlyNetworkError(
+            err,
+            "Failed to fetch movies from TMDB. Please try again."
+          )
+        );
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
+          setIsRefreshing(false);
         }
       }
     };
@@ -188,6 +271,7 @@ const useMovies = ({
     movies,
     genres,
     loading,
+    isRefreshing,
     error,
     totalPages,
     totalResults,

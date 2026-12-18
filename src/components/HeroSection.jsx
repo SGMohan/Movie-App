@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useNavigate } from "react-router-dom";
 import {
@@ -8,15 +8,16 @@ import {
   FiPlay,
   FiStar,
 } from "react-icons/fi";
-import { getMovieDetails } from "../services/tmdb";
+import { getMovieDetails, prefetchMovieData } from "../services/tmdb";
 import {
   extractCertification,
   formatRating,
   formatRuntime,
 } from "../utils/helpers";
+import { shouldAvoidPrefetch } from "../utils/network";
 import SkeletonLoader from "./SkeletonLoader";
 
-const HeroSection = ({ movies = [], loading = false }) => {
+const HeroSection = memo(({ movies = [], loading = false }) => {
   const navigate = useNavigate();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -82,6 +83,15 @@ const HeroSection = ({ movies = [], loading = false }) => {
     navigate(`/movie/${currentMovie.id}?autoplayTrailer=true`);
   };
 
+  const handlePrefetchActive = () => {
+    if (currentMovie && !shouldAvoidPrefetch()) {
+      prefetchMovieData(currentMovie.id);
+    }
+  };
+
+  const nextIndex =
+    featuredList.length > 0 ? (safeIndex + 1) % featuredList.length : 0;
+
   return (
     <section
       onMouseEnter={() => setIsPaused(true)}
@@ -93,17 +103,23 @@ const HeroSection = ({ movies = [], loading = false }) => {
         className="flex h-full w-full transition-transform duration-700 ease-out"
         style={{ transform: `translateX(-${safeIndex * 100}%)` }}
       >
-        {featuredList.map((movie) => (
-          <div key={movie.id} className="relative h-full w-full shrink-0">
-            <img
-              src={movie.backdrop}
-              alt={movie.title}
-              className="h-full w-full object-cover object-center lg:object-[72%_center] brightness-105"
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#080808] via-[#080808]/80 via-45% to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-black/20 to-[#080808]/60" />
-          </div>
-        ))}
+        {featuredList.map((movie, idx) => {
+          const isCurrentOrAdjacent = idx === safeIndex || idx === nextIndex;
+          return (
+            <div key={movie.id} className="relative h-full w-full shrink-0">
+              <img
+                src={movie.backdropHero || movie.backdrop}
+                alt={movie.title}
+                loading={isCurrentOrAdjacent ? "eager" : "lazy"}
+                decoding="async"
+                fetchPriority={idx === 0 ? "high" : "auto"}
+                className="h-full w-full object-cover object-center lg:object-[72%_center] brightness-105"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-[#080808] via-[#080808]/80 via-45% to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#080808] via-black/20 to-[#080808]/60" />
+            </div>
+          );
+        })}
       </div>
 
       {/* Left Information Panel */}
@@ -149,6 +165,8 @@ const HeroSection = ({ movies = [], loading = false }) => {
               <button
                 type="button"
                 onClick={handleWatchTrailer}
+                onMouseEnter={handlePrefetchActive}
+                onFocus={handlePrefetchActive}
                 className="inline-flex items-center gap-2 px-5 sm:px-7 py-2.5 sm:py-3 rounded bg-[#D00000] hover:bg-[#b00000] text-white text-xs font-semibold uppercase tracking-[0.15em] shadow-lg shadow-[#D00000]/30 transition cursor-pointer"
               >
                 <FiPlay className="text-sm" />
@@ -158,6 +176,8 @@ const HeroSection = ({ movies = [], loading = false }) => {
               <button
                 type="button"
                 onClick={() => navigate(`/movie/${currentMovie.id}`)}
+                onMouseEnter={handlePrefetchActive}
+                onFocus={handlePrefetchActive}
                 className="inline-flex items-center gap-2 px-5 sm:px-7 py-2.5 sm:py-3 rounded bg-white/10 hover:bg-white/20 border border-white/25 text-white text-xs font-semibold uppercase tracking-[0.15em] backdrop-blur-sm transition cursor-pointer"
               >
                 <span>View Details</span>
@@ -242,7 +262,9 @@ const HeroSection = ({ movies = [], loading = false }) => {
       )}
     </section>
   );
-};
+});
+
+HeroSection.displayName = "HeroSection";
 
 HeroSection.propTypes = {
   movies: PropTypes.array,

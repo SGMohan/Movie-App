@@ -34,7 +34,7 @@ const Search = () => {
     }
   }, [debouncedQuery, searchParams, setSearchParams]);
 
-  const { movies, loading, error, totalPages, totalResults, retry } = useMovies({
+  const { movies, loading, isRefreshing, error, totalPages, totalResults, retry } = useMovies({
     mode: "search",
     searchQuery: debouncedQuery,
     page,
@@ -105,6 +105,7 @@ const Search = () => {
             <MovieGrid
               movies={movies}
               loading={loading}
+              isRefreshing={isRefreshing}
               error={error}
               onRetry={retry}
               onReset={() => setQuery("")}
@@ -112,12 +113,12 @@ const Search = () => {
               emptyDescription="Try searching for another movie title."
             />
 
-            {!loading && !error && movies.length > 0 && (
+            {(!loading || movies.length > 0) && movies.length > 0 && (
               <Pagination
                 currentPage={page}
                 totalPages={totalPages}
                 onPageChange={handlePageChange}
-                loading={loading}
+                loading={loading || isRefreshing}
               />
             )}
           </>

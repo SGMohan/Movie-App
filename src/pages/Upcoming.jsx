@@ -20,7 +20,7 @@ const Upcoming = () => {
 
   const debouncedSearch = useDebounce(searchInput, 400);
 
-  const { movies, genres, loading, error, totalPages, retry } = useMovies({
+  const { movies, genres, loading, isRefreshing, error, totalPages, retry } = useMovies({
     mode: "upcoming",
     searchQuery: debouncedSearch,
     genreId,
@@ -91,6 +91,7 @@ const Upcoming = () => {
         <MovieGrid
           movies={movies}
           loading={loading}
+          isRefreshing={isRefreshing}
           error={error}
           onRetry={retry}
           onReset={handleReset}
@@ -100,12 +101,12 @@ const Upcoming = () => {
         />
 
         {/* Pagination */}
-        {!loading && !error && movies.length > 0 && (
+        {(!loading || movies.length > 0) && movies.length > 0 && (
           <Pagination
             currentPage={page}
             totalPages={totalPages}
             onPageChange={handlePageChange}
-            loading={loading}
+            loading={loading || isRefreshing}
           />
         )}
       </div>

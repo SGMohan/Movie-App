@@ -1,27 +1,50 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { getGenres, getMovieDetails, getMovieImages } from "../services/tmdb";
-import { getMovieTrailer } from "../services/trailerService";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  getGenres,
+  getMovieDetails,
+  getMovieImages,
+  peekCachedValue,
+  peekMovieDetails,
+  peekMovieImages,
+} from "../services/tmdb";
+import { getMovieTrailer, peekMovieTrailer } from "../services/trailerService";
 import {
   extractCertification,
   MOVIE_GENRES,
   normalizeMovie,
 } from "../utils/helpers";
+import { getFriendlyNetworkError, isCancelError } from "../utils/network";
+
+const EMPTY_TRAILER = {
+  video: null,
+  embedUrl: null,
+  site: null,
+  key: null,
+  videos: [],
+  failed: false,
+};
 
 const useMovieDetails = (movieId) => {
-  const [movie, setMovie] = useState(null);
-  const [trailerData, setTrailerData] = useState({
-    video: null,
-    embedUrl: null,
-    site: null,
-    key: null,
-    videos: [],
-    failed: false,
-  });
-  const [galleryImages, setGalleryImages] = useState([]);
-  const [genresList, setGenresList] = useState(MOVIE_GENRES);
-  const [loading, setLoading] = useState(true);
+  const initialMovie = movieId ? peekMovieDetails(movieId) : null;
+  const initialTrailer = movieId ? peekMovieTrailer(movieId) : null;
+  const initialImages = movieId ? peekMovieImages(movieId) : null;
+
+  const [movie, setMovie] = useState(initialMovie);
+  const [trailerData, setTrailerData] = useState(
+    () => initialTrailer || EMPTY_TRAILER
+  );
+  const [galleryImages, setGalleryImages] = useState(
+    () => (initialImages ? initialImages.slice(0, 12) : [])
+  );
+  const [genresList, setGenresList] = useState(
+    () => peekCachedValue("/genre/movie/list", { language: "en-US" }) || MOVIE_GENRES
+  );
+  const [loading, setLoading] = useState(() => !initialMovie);
   const [error, setError] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
+
+  const errorRef = useRef(error);
+  errorRef.current = error;
 
   const genreMap = useMemo(() => {
     const map = {};
@@ -47,47 +70,77 @@ const useMovieDetails = (movieId) => {
     setReloadTick((prev) => prev + 1);
   }, []);
 
+  // Automatically recover once internet connectivity returns
+  useEffect(() => {
+    const onOnline = () => {
+      if (errorRef.current) {
+        retry();
+      }
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [retry]);
+
   useEffect(() => {
     if (!movieId) return undefined;
 
     const controller = new AbortController();
 
+    const cachedMovie = reloadTick === 0 ? peekMovieDetails(movieId) : null;
+    const cachedTrailer = reloadTick === 0 ? peekMovieTrailer(movieId) : null;
+    const cachedImages = reloadTick === 0 ? peekMovieImages(movieId) : null;
+
+    if (cachedMovie) {
+      setMovie(cachedMovie);
+      if (cachedTrailer) setTrailerData(cachedTrailer);
+      if (cachedImages) setGalleryImages(cachedImages.slice(0, 12));
+      setError(null);
+      setLoading(false);
+    }
+
+    // If details, trailer, and gallery are all cached cleanly, skip duplicate network calls
+    if (cachedMovie && cachedTrailer && cachedImages) {
+      return () => controller.abort();
+    }
+
     const loadDetails = async () => {
       try {
-        setLoading(true);
+        if (!cachedMovie) {
+          setLoading(true);
+        }
         setError(null);
+
         const [detailsData, resolvedTrailer, imagesList] = await Promise.all([
-          getMovieDetails(movieId, controller.signal),
-          getMovieTrailer(movieId, controller.signal).catch((videoErr) => {
-            if (
-              videoErr?.name === "CanceledError" ||
-              videoErr?.code === "ERR_CANCELED"
-            ) {
-              throw videoErr;
-            }
-            return {
-              video: null,
-              embedUrl: null,
-              site: null,
-              key: null,
-              videos: [],
-              failed: true,
-            };
-          }),
-          getMovieImages(movieId, controller.signal).catch(() => []),
+          cachedMovie
+            ? Promise.resolve(cachedMovie)
+            : getMovieDetails(movieId, controller.signal),
+          cachedTrailer
+            ? Promise.resolve(cachedTrailer)
+            : getMovieTrailer(movieId, controller.signal).catch((videoErr) => {
+                if (isCancelError(videoErr)) throw videoErr;
+                return { ...EMPTY_TRAILER, failed: true };
+              }),
+          cachedImages
+            ? Promise.resolve(cachedImages)
+            : getMovieImages(movieId, controller.signal).catch(() => []),
         ]);
+
         if (controller.signal.aborted) return;
+
         setMovie(detailsData);
         setTrailerData({
           ...resolvedTrailer,
           failed: Boolean(resolvedTrailer?.failed),
         });
-        setGalleryImages(imagesList.slice(0, 12));
+        setGalleryImages((imagesList || []).slice(0, 12));
       } catch (err) {
-        if (err.name === "CanceledError" || err.code === "ERR_CANCELED") {
-          return;
-        }
-        setError("We couldn't load details for this movie.");
+        if (isCancelError(err)) return;
+        setError(
+          getFriendlyNetworkError(
+            err,
+            "We couldn't load details for this movie."
+          )
+        );
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
@@ -129,20 +182,6 @@ const useMovieDetails = (movieId) => {
           .filter(Boolean)
       ),
     ];
-    const alsoKnownAs = [
-      ...new Set(
-        (movie.alternative_titles?.titles || [])
-          .map((item) => item.title)
-          .filter((t) => t && t !== movie.title)
-      ),
-    ].slice(0, 3);
-    if (
-      alsoKnownAs.length === 0 &&
-      movie.original_title &&
-      movie.original_title !== movie.title
-    ) {
-      alsoKnownAs.push(movie.original_title);
-    }
     const cast = (movie.credits?.cast || []).slice(0, 20);
 
     // Key Cast & Crew: Hero, Heroine, Villain, Director, Music Director
@@ -196,9 +235,6 @@ const useMovieDetails = (movieId) => {
     const similar = (movie.similar?.results || []).map((item) =>
       normalizeMovie(item, genreMap)
     );
-    const recommendations = (movie.recommendations?.results || []).map((item) =>
-      normalizeMovie(item, genreMap)
-    );
 
     return {
       movie,
@@ -211,7 +247,6 @@ const useMovieDetails = (movieId) => {
       director,
       musicDirector,
       writers,
-      alsoKnownAs,
       cast,
       keyCastCrew,
       crew: crew
@@ -227,7 +262,6 @@ const useMovieDetails = (movieId) => {
         )
         .slice(0, 8),
       similar,
-      recommendations,
     };
   }, [movie, trailerData, galleryImages, genreMap]);
 
@@ -243,12 +277,10 @@ const useMovieDetails = (movieId) => {
       director: null,
       musicDirector: null,
       writers: [],
-      alsoKnownAs: [],
       cast: [],
       keyCastCrew: [],
       crew: [],
       similar: [],
-      recommendations: [],
     }),
     loading,
     error,
