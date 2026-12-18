@@ -1,26 +1,50 @@
+import { createContext, useContext, useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { createContext, useContext, useState } from "react";
 
-const useTheme = () => useContext(ThemeContext);
+const THEME_STORAGE_KEY = "movietings-theme";
 
 const ThemeContext = createContext();
 
-const ThemeProvider = ({ children }) => {
-  const [isDarkMode, setIsDarkMode] = useState(true);
+export const ThemeProvider = ({ children }) => {
+  const [theme, setTheme] = useState(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      return saved === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  const isDarkMode = theme === "dark";
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDarkMode) {
+      root.classList.add("dark");
+    } else {
+      root.classList.remove("dark");
+    }
+
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
+  }, [theme, isDarkMode]);
 
   const toggleTheme = () => {
-    setIsDarkMode((prevMode) => !prevMode);
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
   };
 
   return (
-    <ThemeContext.Provider value={{ isDarkMode, toggleTheme }}>
-      <div className={isDarkMode ? "dark" : ""}>{children}</div>
+    <ThemeContext.Provider value={{ theme, isDarkMode, toggleTheme }}>
+      {children}
     </ThemeContext.Provider>
   );
 };
+
 ThemeProvider.propTypes = {
   children: PropTypes.node.isRequired,
 };
 
-export default ThemeContext;
-export { ThemeProvider, useTheme };
+export const useTheme = () => useContext(ThemeContext);

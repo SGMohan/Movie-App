@@ -1,31 +1,61 @@
-import React from "react";
-import AppHeader from "./Components/Common/AppHeader";
-import { ThemeProvider } from "./Context/ThemeContext";
-import MovieProvider from "./Context/MovieContext";
-import MovieList from "./Components/Movies/MovieList";
-import MovieDetails from "./Components/Movies/MovieDetails";
-import Home from "./Components/Home";
+import { useEffect } from "react";
+import { Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { ThemeProvider } from "./context/ThemeContext";
+import { PlaybackProvider, usePlayback } from "./context/PlaybackContext";
+import Navbar from "./components/Navbar";
+import Footer from "./components/Footer";
+import Home from "./pages/Home";
+import Movies from "./pages/Movies";
+import Upcoming from "./pages/Upcoming";
+import Search from "./pages/Search";
+import MovieDetails from "./pages/MovieDetails";
+import NotFound from "./pages/NotFound";
 
-import { Routes, Route, Navigate } from "react-router-dom";
-import AppFooter from "./Components/Common/AppFooter";
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [pathname]);
+  return null;
+};
+
+const MainLayout = () => {
+  const { pathname } = useLocation();
+  const { setPlaybackStatus } = usePlayback();
+
+  useEffect(() => {
+    setPlaybackStatus("idle");
+  }, [pathname, setPlaybackStatus]);
+
+  return (
+    <div className="min-h-screen bg-[#E8E8E8] text-[#181818] dark:bg-[#080808] dark:text-white transition-colors duration-300 flex flex-col">
+      <Navbar />
+      <main className="flex-grow">
+        <Outlet />
+      </main>
+      <Footer />
+    </div>
+  );
+};
 
 const App = () => {
   return (
     <ThemeProvider>
-      <div className="min-h-screen text-gray-900 transition-colors duration-300 dark:bg-gray-900 dark:text-gray-100 flex flex-col">
-        <MovieProvider>
-          <AppHeader />
-          <main className="flex-grow">
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/movies" element={<MovieList />} />
-              <Route path="/moviedetail/:id" element={<MovieDetails />} />
-              <Route path="*" element={<Navigate to="/" />} />
-            </Routes>
-          </main>
-          <AppFooter />
-        </MovieProvider>
-      </div>
+      <PlaybackProvider>
+        <ScrollToTop />
+        <Routes>
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<Home />} />
+            <Route path="/movies" element={<Movies />} />
+            <Route path="/upcoming" element={<Upcoming />} />
+            <Route path="/search" element={<Search />} />
+            <Route path="/movie/:id" element={<MovieDetails />} />
+          </Route>
+
+          {/* Standalone 404 Page without Navbar or Footer */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </PlaybackProvider>
     </ThemeProvider>
   );
 };
