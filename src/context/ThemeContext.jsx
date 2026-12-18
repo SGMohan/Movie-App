@@ -1,14 +1,14 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import PropTypes from "prop-types";
 
-const THEME_STORAGE_KEYS = "movietings-theme";
+const THEME_STORAGE_KEY = "movietings-theme";
 
 const ThemeContext = createContext();
 
 export const ThemeProvider = ({ children }) => {
   const [theme, setTheme] = useState(() => {
     try {
-      const saved = localStorage.getItem(THEME_STORAGE_KEYS);
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
       return saved === "light" ? "light" : "dark";
     } catch {
       return "dark";
